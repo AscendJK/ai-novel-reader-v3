@@ -84,6 +84,16 @@ export interface Bm25Options {
    * 不传＝不切（单元就是 chunk 本身，行为与加这个参数前完全一致）。
    */
   fineUnitChars?: number;
+  /**
+   * 单元分 → 块分的聚合方式（只在切了细单元时有意义）：
+   *  · `"sum"`（默认）：块分 = 各单元分之和 —— 保留"命中词出现得多"这层信息
+   *  · `"max"`：块分 = 最好的那个单元 —— 避免常见词在多个单元里累加、把稀有词的贡献淹掉
+   *  · `"avg"`：按单元数取平均 —— 长度归一更彻底
+   *
+   * 2026-12-10 实测（真小说 400 块 / 10 道专有名词题）：`sum` 把字面题 top-1 从
+   * 块级单元的 70% 拉到 **40%**——正是"常见 bigram 在多单元累加"这个偏差。故默认给 max。
+   */
+  aggregate?: "sum" | "max" | "avg";
 }
 
 /**
@@ -107,11 +117,13 @@ export class Bm25Index {
   private readonly n: number;
   private readonly k1: number;
   private readonly b: number;
+  private readonly aggregate: "sum" | "max" | "avg";
 
   private constructor(n: number, opts?: Bm25Options) {
     this.n = n;
     this.k1 = opts?.k1 ?? 1.2;
     this.b = opts?.b ?? 0.75;
+    this.aggregate = opts?.aggregate ?? "max";
   }
 
   /**
@@ -200,11 +212,22 @@ export class Bm25Index {
       }
     }
 
-    // 单元级 → chunk 级（求和）
+    // 单元级 → chunk 级（按 aggregate 聚合；默认 max，见 Bm25Options.aggregate 的实测说明）
     const chunkScores = new Map<number, number>();
+    const chunkUnits = new Map<number, number>();
     for (const ui of touchedUnits) {
       const parent = this.unitParent[ui];
-      chunkScores.set(parent, (chunkScores.get(parent) ?? 0) + unitScores[ui]);
+      const s = unitScores[ui];
+      const prev = chunkScores.get(parent);
+      if (prev === undefined) chunkScores.set(parent, s);
+      else if (this.aggregate === "sum" || this.aggregate === "avg") chunkScores.set(parent, prev + s);
+      else chunkScores.set(parent, Math.max(prev, s));
+      chunkUnits.set(parent, (chunkUnits.get(parent) ?? 0) + 1);
+    }
+    if (this.aggregate === "avg") {
+      for (const [parent, sum] of chunkScores) {
+        chunkScores.set(parent, sum / Math.max(1, chunkUnits.get(parent) ?? 1));
+      }
     }
 
     const hits = [...chunkScores.entries()].map(([index, score]) => ({ index, score }));

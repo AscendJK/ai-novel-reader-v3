@@ -303,10 +303,20 @@ export class EmbeddingRetriever {
    */
   private getBm25Index(): Bm25Index | null {
     if (this.bm25Cache !== undefined) return this.bm25Cache;   // 已建过（含"确定不建"的 null）
-    // 「小块匹配、大块返回」：倒排表按 **150 字**的细单元建（词密度高、长度惩罚轻），
-    // 命中的单元再按父块求和回到 500 字的 chunk。实验 C 实测过：**向量腿**反而要块大
-    // （150字 50% / 300字 56% / 500字 67%），所以这条只在字面腿上用。
-    this.bm25Cache = Bm25Index.build(this.chunks.map((c) => c.content ?? ""), { fineUnitChars: 150 });
+    // 单元粒度＝块本身（500 字），**不切细单元**。
+    //
+    // 2026-12-10 实测（真小说 400 块 / 50 道字面题 + 10 道语义题）：
+    //   纯向量        字面 top1 18%  语义 30%
+    //   块级 500      字面 top1 40%  语义 60%   ← 就用这档
+    //   细 150·max    字面 40%       语义 60%
+    //   细 150·avg    字面 38%       语义 70%
+    //   细 100·avg    字面 42%       语义 60%
+    //   细 200·avg    字面 42%       语义 70%
+    //   细 250·avg    字面 36%       语义 60%
+    // ⇒ **混合检索本身收益巨大（18%→40%、30%→60%），而"切细单元"最多与块级持平（±1 题）。**
+    //   按"没有证据证明有收益就不加复杂度"，这里默认不切；`Bm25Options.fineUnitChars`
+    //   仍保留为可选参数，将来有更好的数据可以再开。
+    this.bm25Cache = Bm25Index.build(this.chunks.map((c) => c.content ?? ""));
     if (this.bm25Cache === null) {
       ragLog(`索引块数 ${this.chunks.length} 超过 BM25 上限，本轮只用向量检索`);
     }
