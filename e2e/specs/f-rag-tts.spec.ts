@@ -664,7 +664,7 @@ const BGE_NAME = "BGE Small 中文专精（推荐）";  // 2026-12-10 起默认�
  * （下面那半段，摘掉 `clearSearch` 里的抹除就红），而"过期结果不许铺回来"只有单测那种
  * 能直接观察调用与状态的层能钉（`useSearch-internals.test.ts` 用三只闸门按不同顺序放行验过）。
  */
-test("F13 语义检索：命中按查询向量的点积排序，换书时上一本的命中不许留在屏幕上", async ({ page }) => {
+test("F13 语义检索：命中按融合分从高到低排，换书时上一本的命中不许留在屏幕上", async ({ page }) => {
   test.setTimeout(120_000);
   const backend = await stubBackend(
     page,
@@ -702,9 +702,18 @@ test("F13 语义检索：命中按查询向量的点积排序，换书时上一�
   await input.fill(" 洛阳 ");
   await panel.button(page, "搜索").click();
 
-  // 1) 命中顺序 = 分数从高到低，分数就是点积原值（把 `scores.sort` 写反就红）
+  // 1) 命中顺序 = 分数从高到低（把 `scores.sort` 写反就红）。
+  //    2026-12-10 起检索是**两腿并用**（向量 + BM25 字面），分数是 RRF 融合后归一化的结果
+  //    （最高那条恒为 1.000），不再等于点积原值——所以这一格钉「首条 1.000 + 单调递减」，
+  //    不再钉具体数值。纯向量那一档的精确分值由单测 `embedding-retriever H2` 钉着。
   await expect(hits).toHaveText(SEARCH_CHUNKS, { timeout: 20_000 });
-  await expect(scores).toHaveText(["1.000", "0.500", "0.000"]);
+  const scoreTexts = await scores.allInnerTexts();
+  expect(scoreTexts, "三条命中各应有一枚分数徽章").toHaveLength(3);
+  expect(scoreTexts[0], "归一化后最高分恒为 1.000").toBe("1.000");
+  const scoreNums = scoreTexts.map(Number);
+  for (let i = 1; i < scoreNums.length; i++) {
+    expect(scoreNums[i - 1], `第 ${i} 条分数高于第 ${i - 1} 条 ⇒ 排序反了`).toBeGreaterThanOrEqual(scoreNums[i]);
+  }
   // 2) 引擎那一格报的是"这次真用了嵌入引擎"。向量检索一空回来，`retrieveRelevantWithDetails`
   //    会静默改口 tfidf（`index.ts:422-433`），界面跟着降级才是用户能看懂的那半句
   await expect(engineLine).toContainText(BGE_NAME);

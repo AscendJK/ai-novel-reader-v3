@@ -5,6 +5,7 @@ import { useRAGStore } from "@/stores/rag-store";
 import { apiFetch } from "@/lib/api-client";
 import { encodeQueryWithWorker } from "./worker-client";
 import { updateAccessTime } from "./rag-cache-utils";
+import { Bm25Index, fuseRrf } from "./bm25";
 
 export type BGEProgress = EmbeddingProgress;
 export type BGERetrieverData = EmbeddingRetrieverData;
@@ -72,6 +73,8 @@ export class EmbeddingRetriever {
   private chunks: Chunk[] = [];
   private dim = 0;
   private engine: string;
+  /** 懒建的 BM25 倒排表；undefined=还没建，null=确定不建（块数超上限，退化为纯向量） */
+  private bm25Cache?: Bm25Index | null;
 
   constructor(engine: string = "Xenova/bge-small-zh-v1.5") {
     this.engine = engine;
@@ -263,10 +266,52 @@ export class EmbeddingRetriever {
       return { index: i, score: dot };
     });
     scores.sort((a, b) => b.score - a.score);
+
+    // ── 混合检索（2026-12-10）：向量腿 + BM25 字面腿，用 RRF 融合 ──────────────
+    //
+    // 为什么要第二条腿：bge-small 只有 512 维，小说里的人名/功法名/地名（"青竹蜂云剑"
+    // "虚天殿"）根本不在它词表里，纯向量对这类查询近乎失明；BM25 靠字面命中一抓一个准。
+    //
+    // 为什么在客户端建倒排表：chunks 本来就随索引下发并缓存在 IndexedDB 里，从这里推导
+    // **不需要改服务端、也不需要重建已有索引**。
+    //
+    // 融合后返回的 score 是**归一化的 RRF 分**（最高那条恒为 1.000）：RRF 只看排名，免疫
+    // 余弦(0.3~0.9) 与 BM25(0~几十) 的量纲差；归一化是为了让界面与 AI 提示词里的"相关度"
+    // 随顺序单调——否则会出现"0.25 排在 0.60 前面"这种看着像 bug 的画面。
+    const bm25 = this.getBm25Index();
+    if (bm25) {
+      const pool = Math.max(topK * 3, 30);   // 两条腿各取这么多进融合池
+      const vectorHits = scores.slice(0, pool).map((s) => ({ index: s.index, score: s.score }));
+      const lexicalHits = bm25.search(query, { limit: pool });
+      if (lexicalHits.length > 0) {
+        const fused = fuseRrf([vectorHits, lexicalHits], { limit: topK });
+        const maxScore = fused.length > 0 ? fused[0].score : 1;
+        return fused.map((h) => ({
+          chunk: this.chunks[h.index],
+          score: maxScore > 0 ? h.score / maxScore : 0,
+        }));
+      }
+    }
+
     return scores.slice(0, topK).map((s) => ({ chunk: this.chunks[s.index], score: s.score }));
   }
 
+  /**
+   * 懒建 BM25 倒排表（每份索引只建一次）。
+   * 块数超过 `Bm25Index.MAX_CHUNKS` 时返回 null，检索退化为纯向量——
+   * 宁可少一条腿，也不要把浏览器内存撑爆。
+   */
+  private getBm25Index(): Bm25Index | null {
+    if (this.bm25Cache !== undefined) return this.bm25Cache;   // 已建过（含"确定不建"的 null）
+    this.bm25Cache = Bm25Index.build(this.chunks.map((c) => c.content ?? ""));
+    if (this.bm25Cache === null) {
+      ragLog(`索引块数 ${this.chunks.length} 超过 BM25 上限，本轮只用向量检索`);
+    }
+    return this.bm25Cache;
+  }
+
   dispose() {
+    this.bm25Cache = undefined;   // 索引已作废，倒排表必须跟着扔（否则下次检索用的是旧正文）
     this.vectors = [];
     this.chunks = [];
     this.dim = 0;

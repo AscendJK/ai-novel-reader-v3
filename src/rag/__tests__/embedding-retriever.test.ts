@@ -279,6 +279,48 @@ describe("search：编码回退链与打分", () => {
     }));
   });
 
+  // ── 混合检索（2026-12-10）：向量腿 + BM25 字面腿，RRF 融合 ─────────────────
+  // 这三条钉的是"加这条腿到底有没有用、会不会帮倒忙"：
+  //   · 字面命中要把块从后面提到前面（这是加 BM25 的全部理由）
+  //   · 没有字面命中时**不许改变**纯向量的顺序（不能帮倒忙）
+  //   · 融合后的分数必须随顺序单调（界面与 AI 提示词里都写着"相关度"）
+  it("H1 字面命中的块被提到第一：向量腿原本把它排在后面", async () => {
+    const chunks: Chunk[] = [
+      { id: "vec-top", content: "天下大势分久必合合久必分" },
+      { id: "lex-hit", content: "韩立在虚天殿取走了一只玉瓶" },
+    ];
+    // 向量：vec-top 点积 3、lex-hit 点积 1 ⇒ 纯向量会把 vec-top 排第一
+    const r = m.EmbeddingRetriever.fromData({ vectors: [[3, 0], [1, 0]], chunks, dim: 2 }, ENGINE);
+    s.apiFetch.mockResolvedValue(jsonOk({ vectors: [[1, 0]] }));
+    const hits = await r.search("虚天殿");
+    expect(hits[0].chunk.id, "含「虚天殿」的那块必须被字面腿提到第一").toBe("lex-hit");
+    // 融合分归一化：最高那条恒为 1.000
+    expect(hits[0].score).toBeCloseTo(1);
+  });
+
+  it("H2 一个字面词都没命中时，顺序与纯向量完全一致（字面腿不许帮倒忙）", async () => {
+    const r = retrieverForSearch();
+    s.apiFetch.mockResolvedValue(jsonOk({ vectors: [[1, 0]] }));
+    const hits = await r.search("完全对不上的查询");
+    expect(hits.map((h) => h.chunk.id), "点积 3 / 1 / -2，与加混合检索前一致").toEqual(["a", "b", "c"]);
+    expect(hits[0].score).toBeCloseTo(3);
+  });
+
+  it("H3 融合后的分数随顺序单调递减（否则界面上会「0.25 排在 0.60 前面」）", async () => {
+    const chunks: Chunk[] = [
+      { id: "x", content: "虚天殿的入口藏在万宝阁深处" },
+      { id: "y", content: "银月是韩立体内的器灵" },
+      { id: "z", content: "拍卖会上众人竞价争夺灵宝" },
+    ];
+    const r = m.EmbeddingRetriever.fromData({ vectors: [[1, 0], [2, 0], [3, 0]], chunks, dim: 2 }, ENGINE);
+    s.apiFetch.mockResolvedValue(jsonOk({ vectors: [[1, 0]] }));
+    const hits = await r.search("虚天殿 银月");
+    expect(hits.length).toBeGreaterThan(1);
+    for (let i = 1; i < hits.length; i++) {
+      expect(hits[i - 1].score).toBeGreaterThanOrEqual(hits[i].score);
+    }
+  });
+
   it("服务端不行（含引擎不在白名单的 400）就退到浏览器 Worker：400 带回来的向量也不许用", async () => {
     // 样本故意给一份"能用"的向量：只判 `!resp.ok` 那一格有没有参与，靠的是这里两份向量
     // 打出来的顺序不同——把 ok 检查摘掉，服务端那份 [0,1] 会被拿去点积，三条全 0 分。
