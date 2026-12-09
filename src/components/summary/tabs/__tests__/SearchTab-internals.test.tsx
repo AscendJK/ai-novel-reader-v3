@@ -16,7 +16,7 @@ import type { useSearch } from "../../hooks/useSearch";
 
 type SearchHook = ReturnType<typeof useSearch>;
 
-const BGE = "Xenova/bge-base-zh-v1.5";
+const BGE = "Xenova/bge-small-zh-v1.5";
 
 function makeHook(over: Partial<SearchHook> = {}): SearchHook {
   return {
@@ -157,7 +157,7 @@ describe("SearchTab · 界面说的话要和状态对上", () => {
       engine: "tfidf",
       hook: { searchQuery: "剑修", searchEngine: BGE, searchResults: [{ content: "甲", score: 0.5 }] },
     });
-    expect(engineSpan().textContent).toBe("BGE Base 中文专精（推荐）");
+    expect(engineSpan().textContent).toBe("BGE Small 中文专精（推荐）");
     expect(engineSpan().className).toContain("text-green-400");
   });
 

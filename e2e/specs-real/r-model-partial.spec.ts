@@ -33,8 +33,8 @@ import { DATA_DIR, ORIGIN } from "./fixtures";
 
 /** 与 runner 脚本里 `HF_MIRROR` 的值必须一致：preflight 起 server 那一刻就定死了 */
 const STUB_PORT = 5398;
-const SUB_PATH = "Xenova/bge-base-zh-v1.5/resolve/main/onnx/anr-c1-not-on-mirrors.onnx";
-const ONNX_DIR = path.join(DATA_DIR, "models-cache", "Xenova", "bge-base-zh-v1.5", "onnx");
+const SUB_PATH = "Xenova/bge-small-zh-v1.5/resolve/main/onnx/anr-c1-not-on-mirrors.onnx";
+const ONNX_DIR = path.join(DATA_DIR, "models-cache", "Xenova", "bge-small-zh-v1.5", "onnx");
 const BASENAME = "anr-c1-not-on-mirrors.onnx";
 
 /** 这一跑留下的任何残渣：缓存路径本身、以及它那只 `.tmp-*` 兄弟 */

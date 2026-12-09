@@ -30,7 +30,7 @@ import { panel } from "../pages/panel";
  */
 
 const USER = "e2e-rag-user";
-const ENGINE = "Xenova/bge-base-zh-v1.5";
+const ENGINE = "Xenova/bge-small-zh-v1.5";
 
 /** 登录面 + TTS 空闲态的最小桩；`extra` 里放各条用例自己的剧本。 */
 function baseTable(extra: StubTable = {}): StubTable {
@@ -220,7 +220,7 @@ test("F2 服务端拒掉这只引擎：界面要说清是哪只、可选是哪�
   // 正面：报错里得点出被拒的是哪只引擎、能换的是哪几只。分开两条各断一句：
   // 只写"构建失败"等于让人猜，只报错误原因不报清单等于让人去设置页翻。
   await expect(page.getByText(/不支持的嵌入引擎：Xenova\/gte-small/)).toBeVisible();
-  await expect(page.getByText(/可选：Xenova\/bge-base-zh-v1\.5、Xenova\/multilingual-e5-small/)).toBeVisible();
+  await expect(page.getByText(/可选：Xenova\/bge-small-zh-v1\.5、Xenova\/multilingual-e5-small/)).toBeVisible();
 
   // 反向：绝不能"看起来成功了"
   await expect(page.getByRole("heading", { name: "索引构建完成" })).toHaveCount(0);
@@ -644,7 +644,7 @@ const SEARCH_CHUNKS = [
 /** 查询向量与这三条的点积分别是 1 / 0.5 / 0——三个互不相同的值，顺序写反就红 */
 const SEARCH_VECS = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]];
 const QUERY_VEC = [1, 0.5, 0, 0];
-const BGE_NAME = "BGE Base 中文专精（推荐）";   // 2026-12-01 起默认引擎是 base
+const BGE_NAME = "BGE Small 中文专精（推荐）";  // 2026-12-10 起默认引擎退回 small
 
 /**
  * F13：语义检索这一屏。

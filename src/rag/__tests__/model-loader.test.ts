@@ -12,7 +12,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-const MODEL_A = "Xenova/bge-base-zh-v1.5";   // 2026-12-01 起的默认引擎
+const MODEL_A = "Xenova/bge-small-zh-v1.5";  // 2026-12-10 退回的默认引擎
 const MODEL_B = "Xenova/gte-small";
 const MODEL_C = "Xenova/multilingual-e5-small";
 const SERVER = "https://backend.invalid";

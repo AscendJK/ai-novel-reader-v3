@@ -17,15 +17,15 @@ legacy.version(1).stores({
 });
 await legacy.open();
 await legacy.table("settings").put({ key: "theme:global", value: "dark" });
-// 退役引擎（bge-small-zh-v1.5，512 维）：v3 迁移应当删掉
+// 退役引擎（从未进过白名单的一只 id）：v3 迁移应当删掉
 await legacy.table("ragCache").put({
-  id: "legacy-cache", novelId: "n1", engine: "Xenova/bge-small-zh-v1.5",
+  id: "legacy-cache", novelId: "n1", engine: "Xenova/bge-large-zh-v1.5",
   vectorsBuffer: new Uint8Array([9, 8, 7]).buffer,
   chunks: [{ id: "c1", content: "旧缓存" }], dim: 3, chunkCount: 1, createdAt: 100,
 });
-// 对照臂：**新白名单引擎**的缓存行，迁移必须原样留下（只清"退役引擎"，不是清全部）
+// 对照臂：**白名单引擎**的缓存行，迁移必须原样留下（只清"退役引擎"，不是清全部）
 await legacy.table("ragCache").put({
-  id: "keep-cache", novelId: "n3", engine: "Xenova/bge-base-zh-v1.5",
+  id: "keep-cache", novelId: "n3", engine: "Xenova/bge-small-zh-v1.5",
   vectorsBuffer: new Uint8Array([1, 2, 3]).buffer,
   chunks: [{ id: "c3", content: "要留的缓存" }], dim: 3, chunkCount: 1, createdAt: 300,
 });
@@ -53,7 +53,7 @@ describe("B5｜共享库 v1 升级到 v3（v2 加索引，v3 清退役引擎缓�
 
   it("v2 新索引可用：按 lastAccessed/accessCount 查得到新写入的行", async () => {
     await sharedDB.ragCache.put({
-      id: "new-cache", novelId: "n2", engine: "Xenova/bge-base-zh-v1.5",
+      id: "new-cache", novelId: "n2", engine: "Xenova/bge-small-zh-v1.5",
       vectorsBuffer: new ArrayBuffer(4), chunks: [], dim: 1, chunkCount: 0,
       createdAt: 200, lastAccessed: 12345, accessCount: 2,
     });

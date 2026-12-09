@@ -44,13 +44,22 @@ export interface EngineInfo {
 // key === modelKey，与 engines.ts 的 ENGINES ID 完全一致
 export const ALL_ENGINES: EngineInfo[] = [
   {
-    // 2026-12-01：默认引擎从 small（512 维 / ~26MB）升到 base（768 维 / ~98MB）。
+    // 2026-12-10：默认引擎退回 small（512 维 / ~26MB）。真小说 A/B 复核后确认它在本项目的
+    // 500 字长块上反而是最优解（更大的 base 会表征坍缩、更慢 9 倍）。
     // 这张表与 `src/rag/engines.ts` 的 ENGINES 必须同源同名（key === modelKey === 引擎 id）。
+    key: "Xenova/bge-small-zh-v1.5",
+    modelKey: "Xenova/bge-small-zh-v1.5",
+    name: "BGE Small ZH",
+    size: "~26 MB",
+    description: "中文语义检索，体积小、建库快，中文小说默认选择",
+    url: "https://huggingface.co/Xenova/bge-small-zh-v1.5",
+  },
+  {
     key: "Xenova/bge-base-zh-v1.5",
     modelKey: "Xenova/bge-base-zh-v1.5",
     name: "BGE Base ZH",
     size: "~98 MB",
-    description: "中文语义检索，精度比 Small 档更高，推荐中文小说使用",
+    description: "768 维，短文本区分度略高；长文本块上不如 Small，且建库慢约 9 倍",
     url: "https://huggingface.co/Xenova/bge-base-zh-v1.5",
   },
   {
@@ -463,7 +472,7 @@ export async function verifyDownloadedModels(): Promise<string[]> {
 }
 
 /** 默认模型 key（降级清理时保留，避免核心功能失效） */
-const DEFAULT_MODEL_KEY = "Xenova/bge-base-zh-v1.5";  // 与 engines.ts / engine-config.js 的默认引擎保持一致
+const DEFAULT_MODEL_KEY = "Xenova/bge-small-zh-v1.5";  // 与 engines.ts / engine-config.js 的默认引擎保持一致
 
 /**
  * 删除所有非当前使用、非默认的嵌入模型缓存（配额不足时的激进降级）。

@@ -28,21 +28,39 @@ export const ENGINES: Record<string, EngineInfo> = {
       "不能理解隐喻、成语和古文",
     ],
   },
-  "Xenova/bge-base-zh-v1.5": {
-    id: "Xenova/bge-base-zh-v1.5",
-    name: "BGE Base 中文专精（推荐）",
-    description: "北京智源出品，专为中文优化；比 small 档检索更准，代价是体积与建库时间",
-    size: "约 98 MB",
-    modelKey: "Xenova/bge-base-zh-v1.5",
+  "Xenova/bge-small-zh-v1.5": {
+    id: "Xenova/bge-small-zh-v1.5",
+    name: "BGE Small 中文专精（推荐）",
+    description:
+      "北京智源出品，专为中文优化的嵌入模型，中文场景最佳。2026-12 真小说 A/B 复核后仍选它作默认：" +
+      "更大的 bge-base / EmbeddingGemma / Qwen3 要么质量不占优、要么慢 8~31 倍，详见 docs。",
+    size: "约 26 MB",
+    modelKey: "Xenova/bge-small-zh-v1.5",
     strengths: [
       "中文语义匹配最优，理解成语和古诗文",
       "对中文修辞手法和隐喻识别强",
-      "768 维向量，检索精度高于 384/512 维模型",
+      "512 维向量，检索精度高于 384 维模型",
+      "体积小（约 23MB）、建库快：真小说实测约 72ms/块",
+    ],
+    weaknesses: [
+      "不支持英文文本查询",
+      "长文本（>1000 字/块）时检索精度会明显下降，块大小需控制在 500 字左右",
+    ],
+  },
+  "Xenova/bge-base-zh-v1.5": {
+    id: "Xenova/bge-base-zh-v1.5",
+    name: "BGE Base 中文专精",
+    description: "北京智源出品，768 维。实测在本项目的长文本块上并不优于 small，且建库慢约 9 倍，仅供尝试",
+    size: "约 98 MB",
+    modelKey: "Xenova/bge-base-zh-v1.5",
+    strengths: [
+      "768 维向量，短文本上区分度略高于 small",
       "INT8量化约 98MB，仍是浏览器可承受的量级",
     ],
     weaknesses: [
       "不支持英文文本查询",
-      "比 small 档慢：首次建库时间约 3–4 倍",
+      "真小说实测：长文本块上「表征坍缩」明显，top-1 反而不如 small",
+      "建库时间约 9 倍、模型体积约 13 倍",
     ],
   },
   "Xenova/multilingual-e5-small": {

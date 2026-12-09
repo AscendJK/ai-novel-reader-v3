@@ -49,7 +49,7 @@ const db = await import("../../../server/database.js");
 // @ts-expect-error - 同上
 const rag = await import("../../../server/rag-builder.js");
 
-const ENG = "Xenova/bge-base-zh-v1.5";   // 2026-12-01 起的默认引擎（白名单里没有旧 id 了）
+const ENG = "Xenova/bge-small-zh-v1.5";  // 2026-12-10 退回的默认引擎
 
 function seed(id: string, chapterCount = 1) {
   db.insertNovel({

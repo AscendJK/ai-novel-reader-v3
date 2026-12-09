@@ -4,6 +4,7 @@
  */
 
 export const ENGINE_MODEL_MAP = {
+  "Xenova/bge-small-zh-v1.5": "Xenova/bge-small-zh-v1.5",
   "Xenova/bge-base-zh-v1.5": "Xenova/bge-base-zh-v1.5",
   "Xenova/gte-small": "Xenova/gte-small",
   "Xenova/multilingual-e5-small": "Xenova/multilingual-e5-small",
@@ -11,10 +12,20 @@ export const ENGINE_MODEL_MAP = {
   "Xenova/paraphrase-multilingual-MiniLM-L12-v2": "Xenova/paraphrase-multilingual-MiniLM-L12-v2",
 };
 
-// 2026-12-01：默认引擎从 bge-small-zh-v1.5（512 维）升到 bge-base-zh-v1.5（768 维）。
-// 维度变了 ⇒ 旧索引（本地 ragCache / 服务端 rag_indices / 云端 cloud_rag_vectors_bge）**一律作废**，
-// 每本书要在下次用到时重建；云端新表见 cloud-schema.sql 的 cloud_rag_vectors_bge768。
-export const DEFAULT_ENGINE = "Xenova/bge-base-zh-v1.5";
+// 2026-12-10：默认引擎**退回 bge-small-zh-v1.5（512 维）**，bge-base 仍留在白名单里作为可选项。
+//
+// 为什么退：2026-12-09~10 用真小说（《凡人修仙传》真实分块）做了多轮 A/B，结论是
+// 「换更大模型不划算」——
+//   · bge-base（768）：pooling 用错时从 34% 掉到 3%；即使按 BERT 的 cls 修对，仍不如 small；
+//     它在 500 字长块上会「表征坍缩」（20 个无关段落两两相似度中位 0.873，small 是 0.768）。
+//   · EmbeddingGemma-300M：top-1 比 small 高 0~13 点（9 题样本波动大），但**慢 8.7 倍**、
+//     模型大 13 倍（295MB）。「大块换速度」的实验也失败：块从 500 字放到 1000 字，
+//     small 的 top-1 从 78% 崩到 44%。
+//   · Qwen3-Embedding-0.6B：top-1 与小模型持平，却慢 31 倍 ⇒ 直接否决。
+// ⇒ 结论：**现状（bge-small + 500 字块）已经是这套语料下的甜点**，提升检索要靠
+//   混合检索/重排序/查询改写，而不是换更大的嵌入模型。
+// 详见 docs/新模型评测-三模型对比-2026-12-10.md。
+export const DEFAULT_ENGINE = "Xenova/bge-small-zh-v1.5";
 
 /** Set of valid engine IDs for whitelist validation */
 export const VALID_ENGINES = new Set(Object.keys(ENGINE_MODEL_MAP));

@@ -25,7 +25,9 @@ const ENCODE_TIMEOUT_MS = 30_000;
 /** 云端短名 → 白名单完整引擎 id（后端 /encode 认的是全 id，R-29 白名单同源） */
 export function engineIdOf(engine: CloudVectorEngine): string {
   switch (engine) {
-    // 2026-12-01：bge 短名换成 bge768（默认引擎升到 bge-base-zh-v1.5，768 维）
+    // 2026-12-10：默认引擎退回 bge-small ⇒ 短名 `bge` 对应 512 维的 small；
+    // bge-base（768 维）继续用 `bge768` 短名，两者并存。
+    case "bge": return "Xenova/bge-small-zh-v1.5";
     case "bge768": return "Xenova/bge-base-zh-v1.5";
     case "gte": return "Xenova/gte-small";
     case "e5": return "Xenova/multilingual-e5-small";

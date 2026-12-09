@@ -5,18 +5,17 @@ import { readPref, writePref } from "@/lib/prefs";
 import { invalidateQaContext } from "@/rag/qa-context-cache";
 
 // Migration: old short engine IDs → new full Xenova paths
-// 2026-12-01：默认引擎从 bge-small（512 维）升到 bge-base（768 维）。老用户存着的
-// `Xenova/bge-small-zh-v1.5` **已退役**（服务端白名单不再收它，发过去会 400），
-// 所以旧值一并迁到新引擎——否则升级后第一次点「构建」直接失败。
+// 2026-12-10：默认引擎**退回 bge-small（512 维）**。此前 12-01 曾升到 base（768），
+// 但真小说 A/B 复核证明 base 在本项目的 500 字长块上反而更差、且慢 9 倍，故退回。
+// `Xenova/bge-base-zh-v1.5` 现在仍是**合法可选项**（服务端白名单收它），不再需要强制迁移。
 const ENGINE_ID_MIGRATION: Record<string, string> = {
-  "bge-small-zh": "Xenova/bge-base-zh-v1.5",
-  "Xenova/bge-small-zh-v1.5": "Xenova/bge-base-zh-v1.5",
+  "bge-small-zh": "Xenova/bge-small-zh-v1.5",
   "bge-base-zh": "Xenova/bge-base-zh-v1.5",
   "gte-small": "Xenova/gte-small",
 };
 
 /** 默认引擎：与 `src/rag/engines.ts` / `server/lib/engine-config.js` 同一只 */
-const DEFAULT_RAG_ENGINE: EngineId = "Xenova/bge-base-zh-v1.5";
+const DEFAULT_RAG_ENGINE: EngineId = "Xenova/bge-small-zh-v1.5";
 
 function loadPref(): EngineId {
   try {

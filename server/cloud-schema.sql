@@ -572,6 +572,7 @@ declare
   t text;
 begin
   t := case engine
+    when 'bge' then 'cloud_rag_vectors_bge'
     when 'bge768' then 'cloud_rag_vectors_bge768'
     when 'gte' then 'cloud_rag_vectors_gte'
     when 'e5' then 'cloud_rag_vectors_e5'

@@ -50,13 +50,14 @@ describe("云端向量表维度 vs 代码白名单", () => {
     }
   });
 
-  it("SQL 里每张向量表都在代码白名单里（唯一例外：旧的 bge 表＝回滚点，故意留着）", () => {
+  it("SQL 里每张向量表都在代码白名单里（不留孤表）", () => {
     const known = new Set(Object.keys(CLOUD_VECTOR_ENGINES));
-    const legacyAllowed = new Set(["bge"]);   // 2026-12-01 换引擎前的 512 维表，只留作回滚
-    const extras = [...sqlTables.keys()].filter((t) => !known.has(t) && !legacyAllowed.has(t));
+    // 2026-12-10：默认引擎退回 bge-small ⇒ `bge`（512 维）从"回滚点"转正为正式短名，
+    // 不再有例外表；现在 SQL 里有几张表，代码白名单就必须有同样几个短名。
+    const extras = [...sqlTables.keys()].filter((t) => !known.has(t));
     expect(extras, `SQL 里有代码不认识的表：${extras.join(",")}（要么加进 CLOUD_VECTOR_ENGINES，要么删表）`).toEqual([]);
     // 反方向：白名单里每个短名都要在 SQL 里（上面那条已逐个查过），这里再确认没有"多出来的短名"
-    expect(known.size).toBe(5);
+    expect(known.size, `白名单短名数与 SQL 表数（${sqlTables.size}）必须相等`).toBe(sqlTables.size);
   });
 
   it("检索 RPC 的 case 覆盖全部短名（漏一个 ⇒ 那个引擎检索永远回空）", () => {
@@ -68,7 +69,7 @@ describe("云端向量表维度 vs 代码白名单", () => {
 
   it("每个白名单嵌入引擎都能映射到短名，且维度与那张表一致", () => {
     const embeddingEngines = Object.keys(ENGINES).filter(isEmbeddingEngine);
-    expect(embeddingEngines.length).toBe(5);
+    expect(embeddingEngines.length).toBe(6);   // bge-small + bge-base + e5 + gte + minilm + para
     for (const id of embeddingEngines) {
       const mapped = cloudVectorEngineOf(id);
       expect(mapped, `${id} 没有云端短名映射（上传/检索会走不到）`).not.toBeNull();

@@ -31,9 +31,10 @@ import {
  * 检索走带 engine 参数的 RPC 路由。同维不同引擎不互撞（后端 R-29 的云端对等堵法）。
  * 换模型/加引擎＝这里加一行映射＋SQL 加一张表。
  */
-export type CloudVectorEngine = "bge768" | "gte" | "e5" | "minilm" | "para";
+export type CloudVectorEngine = "bge" | "bge768" | "gte" | "e5" | "minilm" | "para";
 
 export const CLOUD_VECTOR_ENGINES: Record<CloudVectorEngine, number> = {
+  bge: 512,
   bge768: 768,
   gte: 384,
   e5: 384,
@@ -44,9 +45,10 @@ export const CLOUD_VECTOR_ENGINES: Record<CloudVectorEngine, number> = {
 /** 白名单引擎 id（`src/rag/engines.ts` 那套）→ 云端短名与维度 */
 export function cloudVectorEngineOf(engineId: string): { engine: CloudVectorEngine; dim: number } | null {
   switch (engineId) {
-    // 2026-12-01：bge 从 small(512) 换成 base(768)。短名跟着改成 bge768——
-    // 表名是 `cloud_rag_vectors_<短名>`，维度变了就必须换表（PG 不能就地改向量维度）。
-    // 旧表 cloud_rag_vectors_bge（512）保留作回滚点，新代码不再读写它。
+    // 2026-12-10：默认引擎退回 bge-small ⇒ 云端恢复用旧短名 `bge`（512 维表
+    // `cloud_rag_vectors_bge`，那张表当初就作为回滚点保留着，数据可直接复用）。
+    // bge-base 仍留在白名单里，它的 768 维继续走 `bge768` 表。
+    case "Xenova/bge-small-zh-v1.5": return { engine: "bge", dim: CLOUD_VECTOR_ENGINES.bge };
     case "Xenova/bge-base-zh-v1.5": return { engine: "bge768", dim: CLOUD_VECTOR_ENGINES.bge768 };
     case "Xenova/gte-small": return { engine: "gte", dim: CLOUD_VECTOR_ENGINES.gte };
     case "Xenova/multilingual-e5-small": return { engine: "e5", dim: CLOUD_VECTOR_ENGINES.e5 };

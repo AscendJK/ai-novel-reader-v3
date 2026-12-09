@@ -34,9 +34,9 @@ type Bag = Record<string, unknown>;
 /** 桩函数的最小形状：要调用它、要数它被调用过几次，不想把 `vi.fn()` 的泛型推一遍。 */
 type Fn = ((...args: unknown[]) => unknown) & { mock: { calls: unknown[][] }; mockClear: () => void };
 
-const BGE = "Xenova/bge-base-zh-v1.5";
+const BGE = "Xenova/bge-small-zh-v1.5";
 const TFIDF_NAME = "TF-IDF（内置）";
-const BGE_NAME = "BGE Base 中文专精（推荐）";
+const BGE_NAME = "BGE Small 中文专精（推荐）";
 
 const m = vi.hoisted(() => ({
   novel: { current: null as unknown, selectedChapterId: "" },

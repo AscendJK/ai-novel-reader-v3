@@ -40,9 +40,9 @@ const USER = `r组真读者-${RUN}`;
 const OTHER = `r组隔壁-${RUN}`;
 const BOOK = `RAG真书-${RUN}`;
 const LONG = `RAG长书-${RUN}`;
-const ENGINE = "Xenova/bge-base-zh-v1.5";
-/** bge-base-zh-v1.5 的向量维度（2026-12-01 从 small/512 升上来）；任一侧换了模型，这个数或检索结果就会不对 */
-const DIM = 768;
+const ENGINE = "Xenova/bge-small-zh-v1.5";
+/** bge-small-zh-v1.5 的向量维度（2026-12-10 默认引擎退回 small）；任一侧换了模型，这个数或检索结果就会不对 */
+const DIM = 512;
 /** 全书只有第二章出现过这个数字，检索结果里有它就等于"回到了那一章" */
 const UNIQUE_FACT = "三百七十二";
 /** 与目标句**没有任何共同词**的问法（台阶≠石阶、维护≠扫），把 TF-IDF 回退排除在外 */
@@ -152,8 +152,9 @@ async function waitForProxyHeadroom(page: Page): Promise<void> {
 
 test.describe.serial("真后端：模型真下载、索引真建、问一句真搜得回来", () => {
   test("R-C1 点「构建」→ 服务端真去镜像拉 bge 权重落盘，索引建成且维度对得上", async ({ page, baseURL }) => {
-    // 2026-12-01：默认引擎升到 bge-base，量化 ONNX 从 22.9MB 涨到 **98MB**；镜像实测约 492KB/s ⇒ 单这一发下载就约 204 秒，加上转给浏览器与建库，12 分钟的总预算太紧。
-  test.setTimeout(25 * 60_000);
+    // 2026-12-10：默认引擎退回 bge-small，量化 ONNX 只有 **22.9MB**（base 是 98MB）。
+  // 预算按实情给：22.9MB @ 镜像约 300~500KB/s ≈ 50~80 秒，再留出转交浏览器与建库的余量。
+  test.setTimeout(10 * 60_000);
     // 先把这只引擎的服务端缓存清掉，不然"真下载"这条判据只是复用了上一轮的缓存。
     // 清的是**一次性目录**里的模型缓存（包外、可再生），不是开发目录的 server/data。
     //
@@ -183,11 +184,11 @@ test.describe.serial("真后端：模型真下载、索引真建、问一句真�
     // 抬这一眼的等待不放宽任何判别力：真正的判据是它后面那两条（onnx 字节数与服务端
     // 报回来的维度），F7 那种"点了没反应"在 240 秒里同样永远等不到徽章。
     // 预算按"真下载"给：98MB @ 约 492KB/s ≈ 204s（2026-12-01 实测），再留出转交浏览器与建库的余量。
-    await expect(page.getByText(/BGE (就绪|已缓存|已加载)/).first()).toBeVisible({ timeout: 15 * 60_000 });
+    await expect(page.getByText(/BGE (就绪|已缓存|已加载)/).first()).toBeVisible({ timeout: 5 * 60_000 });
 
     const after = biggestOnnx();
     expect(after.bytes, `首建之后服务端缓存里没有 .onnx（跑之前有 ${before.bytes} 字节）`).toBeGreaterThan(20 * 1048576);
-    expect(after.file, "落盘的权重不是用户选的那只引擎").toContain("bge-base-zh-v1.5");
+    expect(after.file, "落盘的权重不是用户选的那只引擎").toContain("bge-small-zh-v1.5");
 
     const row = await bookRow(page, BOOK);
     const p = await progress(page, row.id);
@@ -298,7 +299,7 @@ test.describe.serial("真后端：模型真下载、索引真建、问一句真�
     // 面板那行「引擎:」跟着结果走（`SearchTab.tsx:88-100`）：降级成内置打分时写的是
     // "TF-IDF（内置）"（`src/rag/engines.ts:14-16`）
     await expect(panel.text(page, "TF-IDF（内置）")).toHaveCount(0);
-    await expect(panel.text(page, /BGE Base/).first()).toBeVisible();
+    await expect(panel.text(page, /BGE Small/).first()).toBeVisible();
     // 这一条同时是 R-C5 的对照组：不掐的时候查询编码就该走服务端。没有它，
     // "永远走浏览器 Worker"那种写法当场也是绿的
   });
