@@ -303,7 +303,10 @@ export class EmbeddingRetriever {
    */
   private getBm25Index(): Bm25Index | null {
     if (this.bm25Cache !== undefined) return this.bm25Cache;   // 已建过（含"确定不建"的 null）
-    this.bm25Cache = Bm25Index.build(this.chunks.map((c) => c.content ?? ""));
+    // 「小块匹配、大块返回」：倒排表按 **150 字**的细单元建（词密度高、长度惩罚轻），
+    // 命中的单元再按父块求和回到 500 字的 chunk。实验 C 实测过：**向量腿**反而要块大
+    // （150字 50% / 300字 56% / 500字 67%），所以这条只在字面腿上用。
+    this.bm25Cache = Bm25Index.build(this.chunks.map((c) => c.content ?? ""), { fineUnitChars: 150 });
     if (this.bm25Cache === null) {
       ragLog(`索引块数 ${this.chunks.length} 超过 BM25 上限，本轮只用向量检索`);
     }

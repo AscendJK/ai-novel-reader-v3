@@ -73,6 +73,17 @@ export interface Bm25Options {
   k1?: number;
   /** 长度归一强度，默认 0.75（BM25 常用取值） */
   b?: number;
+  /**
+   * **细粒度检索单元**（字符数）。给了就把每个 chunk 再切成这么长的片段去建倒排表，
+   * 命中后再映射回它所属的 chunk（"小块匹配、大块返回"）。
+   *
+   * 为什么只用在字面腿上：实验 C 实测过**向量腿**越小的块越差（150字 50% → 300字 56% → 500字 67%，
+   * bge-small·mean），所以向量仍按 500 字一块；而字面匹配恰恰相反——一个 500 字块里
+   * 夹着"青竹蜂云剑"这五个字，信号会被同块其他内容稀释，切成 150 字后密度高得多。
+   *
+   * 不传＝不切（单元就是 chunk 本身，行为与加这个参数前完全一致）。
+   */
+  fineUnitChars?: number;
 }
 
 /**
@@ -89,6 +100,10 @@ export class Bm25Index {
   private postings: Postings = new Map();
   private lengths: number[] = [];
   private avgLen = 0;
+  /** 检索单元 → 它所属的 chunk 下标（不切细单元时就是恒等映射） */
+  private unitParent: number[] = [];
+  /** 检索单元总数（＝ lengths.length；不切细时等于 chunk 数） */
+  private unitCount = 0;
   private readonly n: number;
   private readonly k1: number;
   private readonly b: number;
@@ -99,41 +114,68 @@ export class Bm25Index {
     this.b = opts?.b ?? 0.75;
   }
 
-  /** 从正文块建索引；块数超上限返回 null（调用方退化为纯向量） */
+  /**
+   * 从正文块建索引；块数超上限返回 null（调用方退化为纯向量）。
+   *
+   * 给了 `fineUnitChars` 就把每个块再切成等长片段当**检索单元**，每个单元记住自己的父块；
+   * 查询时单元打分 → 按父块求和 → 回到 chunk 粒度。这就是「小块匹配、大块返回」——
+   * 精度来自单元更短（长度归一的惩罚更轻、词密度更高），返回给用户的仍是完整 chunk。
+   */
   static build(texts: string[], opts?: Bm25Options): Bm25Index | null {
     if (texts.length === 0) return null;
     if (texts.length > Bm25Index.MAX_CHUNKS) return null;
 
     const idx = new Bm25Index(texts.length, opts);
-    idx.lengths = new Array(texts.length).fill(0);
+    const fine = opts?.fineUnitChars ?? 0;
 
+    // 先把"检索单元"展开：单元文本 + 父块下标
+    const units: Array<{ text: string; parent: number }> = [];
     for (let i = 0; i < texts.length; i++) {
-      const toks = tokenize(texts[i]);
-      idx.lengths[i] = toks.length;
-      // 同一块内累计 tf
+      const t = texts[i];
+      if (fine > 0 && t.length > fine) {
+        for (let s = 0; s < t.length; s += fine) {
+          units.push({ text: t.slice(s, s + fine), parent: i });
+        }
+      } else {
+        units.push({ text: t, parent: i });
+      }
+    }
+
+    idx.unitCount = units.length;
+    idx.unitParent = units.map((u) => u.parent);
+    idx.lengths = new Array(units.length).fill(0);
+
+    for (let u = 0; u < units.length; u++) {
+      const toks = tokenize(units[u].text);
+      idx.lengths[u] = toks.length;
+      // 同一单元内累计 tf
       const tf = new Map<string, number>();
       for (const t of toks) tf.set(t, (tf.get(t) ?? 0) + 1);
       for (const [t, c] of tf) {
         let arr = idx.postings.get(t);
         if (!arr) { arr = []; idx.postings.set(t, arr); }
-        arr.push([i, c]);
+        arr.push([u, c]);
       }
     }
     const total = idx.lengths.reduce((s, x) => s + x, 0);
-    idx.avgLen = texts.length > 0 ? total / texts.length : 0;
+    idx.avgLen = units.length > 0 ? total / units.length : 0;
     return idx;
   }
 
   /** 索引里有多少个不同的词（诊断用） */
   get termCount(): number { return this.postings.size; }
-  /** 建索引时看到的块数 */
+  /** 建索引时看到的 chunk 数 */
   get chunkCount(): number { return this.n; }
-  /** 平均块长（token 数） */
+  /** 检索单元数（切了细单元时大于 chunk 数） */
+  get unitTotal(): number { return this.unitCount; }
+  /** 平均单元长度（token 数） */
   get averageLength(): number { return this.avgLen; }
 
   /**
-   * 打分：BM25。返回**按分数降序**的全部命中（只含至少命中一个词的块）。
-   * 调用方自己 slice。
+   * 打分：单元级 BM25 → 按父块求和 → 返回 **chunk 级**命中（降序）。
+   *
+   * 为什么按父块**求和**而不是取最大：命中词在同一个块里出现得越多，这块越可能是
+   * 用户要找的那段——求和保留了这层信息；取最大会把"出现三次"和"出现一次"抹平。
    */
   search(query: string, opts?: { limit?: number }): RankedHit[] {
     const qToks = tokenize(query);
@@ -141,24 +183,31 @@ export class Bm25Index {
 
     // 查询词去重：同一个 bigram 在问题里出现两次不该算两遍（BM25 的查询侧惯例）
     const uniq = [...new Set(qToks)];
-    const scores = new Float64Array(this.n);
-    const touched: number[] = [];
+    const unitScores = new Float64Array(this.unitCount);
+    const touchedUnits: number[] = [];
 
     for (const term of uniq) {
       const arr = this.postings.get(term);
       if (!arr) continue;
       const df = arr.length;
       // IDF：加 1 的平滑式，保证恒正（df 再大也不会把该项变成负贡献）
-      const idf = Math.log(1 + (this.n - df + 0.5) / (df + 0.5));
-      for (const [ci, tf] of arr) {
-        if (scores[ci] === 0) touched.push(ci);
-        const dl = this.lengths[ci] || 1;
+      const idf = Math.log(1 + (this.unitCount - df + 0.5) / (df + 0.5));
+      for (const [ui, tf] of arr) {
+        if (unitScores[ui] === 0) touchedUnits.push(ui);
+        const dl = this.lengths[ui] || 1;
         const denom = tf + this.k1 * (1 - this.b + (this.b * dl) / (this.avgLen || 1));
-        scores[ci] += idf * ((tf * (this.k1 + 1)) / denom);
+        unitScores[ui] += idf * ((tf * (this.k1 + 1)) / denom);
       }
     }
 
-    const hits = touched.map((i) => ({ index: i, score: scores[i] }));
+    // 单元级 → chunk 级（求和）
+    const chunkScores = new Map<number, number>();
+    for (const ui of touchedUnits) {
+      const parent = this.unitParent[ui];
+      chunkScores.set(parent, (chunkScores.get(parent) ?? 0) + unitScores[ui]);
+    }
+
+    const hits = [...chunkScores.entries()].map(([index, score]) => ({ index, score }));
     hits.sort((a, b) => b.score - a.score || a.index - b.index);
     return opts?.limit ? hits.slice(0, opts.limit) : hits;
   }

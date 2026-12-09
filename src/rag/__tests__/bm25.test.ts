@@ -84,6 +84,41 @@ describe("Bm25Index：打分与排序", () => {
   });
 });
 
+describe("细粒度检索单元（小块匹配、大块返回）", () => {
+  // 两个长块，每块约 450 字 ⇒ 切 150 字后各 3 个单元。
+  // 目标词**故意放在第二块**：它的单元下标 ≥ 3，而块数只有 2——
+  // 这样"漏做父块映射"会立刻暴露成 index 越界，而不是侥幸通过。
+  const pad = "天地玄黄宇宙洪荒日月盈昃辰宿列张寒来暑往秋收冬藏".repeat(6);   // 约 150 字
+  const longA = pad + "拍卖会上众人竞价争夺灵宝" + pad + pad;
+  const longB = pad + "韩立在虚天殿取走玉瓶" + pad + pad;
+  const texts = [longA, longB];
+
+  it("BM15 切成细单元后仍以**父块下标**返回（不会把单元下标漏给调用方）", () => {
+    const idx = Bm25Index.build(texts, { fineUnitChars: 150 })!;
+    expect(idx).not.toBeNull();
+    expect(idx.unitTotal, "切细后单元数应大于块数").toBeGreaterThan(idx.chunkCount);
+    const hits = idx.search("虚天殿");
+    expect(hits.length).toBeGreaterThan(0);
+    // 下标必须落在 [0, chunkCount) 内，而不是 [0, unitTotal)
+    for (const h of hits) {
+      expect(h.index, `命中下标 ${h.index} 越界（块数只有 ${idx.chunkCount}）`).toBeGreaterThanOrEqual(0);
+      expect(h.index, `命中下标 ${h.index} 是单元下标，不是父块下标（块数只有 ${idx.chunkCount}）`).toBeLessThan(idx.chunkCount);
+    }
+    expect(hits[0].index, "含「虚天殿」的是第 1 块").toBe(1);
+  });
+
+  it("BM16 不传 fineUnitChars 时行为与切细前一致（单元数＝块数，向后兼容）", () => {
+    const plain = Bm25Index.build(texts)!;
+    expect(plain.unitTotal).toBe(plain.chunkCount);
+  });
+
+  it("BM17 单词命中的块不会被切细后漏掉（父块求和聚合正确）", () => {
+    const fine = Bm25Index.build(texts, { fineUnitChars: 150 })!;
+    const plain = Bm25Index.build(texts)!;
+    expect(new Set(fine.search("玉瓶").map((h) => h.index))).toEqual(new Set(plain.search("玉瓶").map((h) => h.index)));
+  });
+});
+
 describe("fuseRrf：倒数排名融合", () => {
   const listA = [{ index: 1, score: 0.9 }, { index: 2, score: 0.5 }, { index: 3, score: 0.4 }];
   const listB = [{ index: 3, score: 20 }, { index: 1, score: 10 }, { index: 4, score: 5 }];
