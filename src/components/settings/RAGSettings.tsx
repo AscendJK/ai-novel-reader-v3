@@ -184,11 +184,11 @@ export function RAGSettings() {
         <div className="space-y-2 text-xs text-muted-foreground">
           <p className="font-medium text-foreground/80">说明</p>
           <div className="space-y-1">
-            <p>• BGE Base ZH 是默认引擎（v3.1 起从 Small 升上来），登录时自动下载</p>
+            <p>• BGE Small ZH 是默认引擎（体积小、建库快），登录时自动下载</p>
             <p>• 同一时间只能下载一个引擎，切换到已下载的引擎可直接使用</p>
             <p>• 引擎选择会自动保存，关闭浏览器后依然生效</p>
             <p>• 切换引擎后已有分析结果不会清除，仅影响后续新生成的分析</p>
-            <p>• **从旧版本升上来的**：BGE 换了模型，旧索引已作废（本机与云端都会自动清掉），每本书第一次用到时会重建一次</p>
+            <p>• 换过引擎的话，旧索引与当前引擎不通用：每本书第一次用新引擎时会重建一次（本机与云端各一份）</p>
             <p>• 无可用模型时自动回退到 TF-IDF</p>
           </div>
         </div>
